@@ -27,7 +27,7 @@ export const courseRequest = catchAsyncError(async (req, res, next) => {
 
     const {name, email, course} = req.body;
 
-    if(!name || !email || !message)
+    if(!name || !email || !course)
         return next(new ErrorHandler("All Fields are Mandatory",400));
 
     const to = process.env.MY_MAIL;

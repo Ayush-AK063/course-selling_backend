@@ -76,26 +76,37 @@ export const getRazorpayKey = catchAsyncError(async (req, res, next) => {
 export const cancelSubscription = catchAsyncError(async (req, res, next) => {
     const user = await User.findById(req.user._id);
 
-    const subscriptionId = user.subscription.id;
-
-    let refund = false;
-
-    await instance.subscriptions.cancel(subscriptionId);
-
-    const payment = await Payment.findOne({
-        razorpay_subscription_id: subscriptionId,
-    });
-
-    const gap = Date.now() - payment.createdAt;
-
-    const refundTime = process.env.REFUND_DAYS * 24 * 60 * 60 * 1000;
-
-    if(refundTime > gap) {
-        await instance.payments.refund(payment.razorpay_payment_id);
-        refund = true;
+    // Check if user has a subscription object and if it has an id
+    if (!user.subscription || !user.subscription.status || !user.subscription.id) {
+        return next(new ErrorHandler("No active subscription found", 400));
     }
 
-    await payment.deleteOne();
+    const subscriptionId = user.subscription.id;
+    
+    let refund = false;
+
+    try {
+        await instance.subscriptions.cancel(subscriptionId);
+        
+        const payment = await Payment.findOne({
+            razorpay_subscription_id: subscriptionId,
+        });
+        
+        if (payment) {
+            const gap = Date.now() - payment.createdAt;
+            const refundTime = process.env.REFUND_DAYS * 24 * 60 * 60 * 1000;
+            
+            if(refundTime > gap) {
+                await instance.payments.refund(payment.razorpay_payment_id);
+                refund = true;
+            }
+            
+            await payment.deleteOne();
+        }
+    } catch (error) {
+        console.error("Error during subscription cancellation:", error);
+        // Continue with user subscription cleanup even if Razorpay operations fail
+    }
 
     user.subscription.id = undefined;
     user.subscription.status = undefined;

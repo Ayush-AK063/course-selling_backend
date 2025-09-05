@@ -64,10 +64,11 @@ export const login = catchAsyncError(async (req, res, next) => {
 });
 
 export const logout = catchAsyncError(async (req, res, next) => {
+    const isProduction = process.env.NODE_ENV === "production";
     res.clearCookie("token", {
         httpOnly: true,
-        sameSite: "none",
-        secure: process.env.NODE_ENV === "production",
+        sameSite: isProduction ? "none" : "lax",
+        secure: isProduction,
         path: '/',
     });
     
@@ -95,14 +96,33 @@ export const deleteMyProfile = catchAsyncError(async (req,res,next) => {
 
     await cloudinary.v2.uploader.destroy(user.avatar.public_id);
 
-    //Cancel Subscription
+    // Cancel Subscription
+    if (user.subscription && user.subscription.id) {
+        try {
+            const { instance } = await import("../server.js");
+            await instance.subscriptions.cancel(user.subscription.id);
+            
+            // Find and delete payment record
+            const { Payment } = await import("../models/Payment.js");
+            const payment = await Payment.findOne({
+                razorpay_subscription_id: user.subscription.id,
+            });
+            
+            if (payment) {
+                await payment.deleteOne();
+            }
+        } catch (error) {
+            console.error("Error during subscription cancellation:", error);
+        }
+    }
 
     await user.deleteOne();
 
+    const isProduction2 = process.env.NODE_ENV === "production";
     res.clearCookie("token", {
         httpOnly: true,
-        sameSite: "none",
-        secure: process.env.NODE_ENV === "production",
+        sameSite: isProduction2 ? "none" : "lax",
+        secure: isProduction2,
         path: '/',
     });
     
@@ -336,7 +356,25 @@ export const deleteUser = catchAsyncError(async (req,res,next) => {
 
     await cloudinary.v2.uploader.destroy(user.avatar.public_id);
 
-    //Cancel Subscription
+    // Cancel Subscription
+    if (user.subscription && user.subscription.id) {
+        try {
+            const { instance } = await import("../server.js");
+            await instance.subscriptions.cancel(user.subscription.id);
+            
+            // Find and delete payment record
+            const { Payment } = await import("../models/Payment.js");
+            const payment = await Payment.findOne({
+                razorpay_subscription_id: user.subscription.id,
+            });
+            
+            if (payment) {
+                await payment.deleteOne();
+            }
+        } catch (error) {
+            console.error("Error during subscription cancellation:", error);
+        }
+    }
 
     await user.deleteOne();
 
